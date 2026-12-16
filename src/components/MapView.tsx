@@ -2,25 +2,36 @@
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useEffect, useMemo, useRef } from "react";
-import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
-import { dayColors, itinerary, type Stop } from "@/data/itinerary";
+import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
+import { dayColors, itinerary, stopsOfDay, DAYS, type Stop } from "@/data/itinerary";
+import type { Hotel } from "@/data/hotels";
+import type { LatLng } from "@/lib/geo";
+
+export type DayRoute =
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "ok"; geometry: [number, number][]; distanceM: number; durationS: number; legs: { distanceM: number; durationS: number }[] };
 
 interface Props {
   stops: Stop[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  routes: Record<number, DayRoute>;
+  userPoint: LatLng | null;
+  nearest: Hotel | null;
 }
 
 type MarkerRefs = React.MutableRefObject<Record<string, L.Marker>>;
 
 /** Runs inside the map: fits all pins on load, and pans to the selected stop. */
-function Controller({ stops, selectedId, markers }: { stops: Stop[]; selectedId: string | null; markers: MarkerRefs }) {
+function Controller({ stops, selectedId, markers, extra }: { stops: Stop[]; selectedId: string | null; markers: MarkerRefs; extra: [number, number][] }) {
   const map = useMap();
 
   useEffect(() => {
-    const bounds = L.latLngBounds(stops.map((s) => [s.lat, s.lng] as [number, number]));
-    map.fitBounds(bounds, { padding: [40, 40] }); // every pin visible on first load
-  }, [map, stops]);
+    // Every pin visible on first load. When "near me" adds points, include them too.
+    const pts = stops.map((s) => [s.lat, s.lng] as [number, number]).concat(extra);
+    map.fitBounds(L.latLngBounds(pts), { padding: [40, 40] });
+  }, [map, stops, extra]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -34,8 +45,21 @@ function Controller({ stops, selectedId, markers }: { stops: Stop[]; selectedId:
   return null;
 }
 
-export default function MapView({ stops, selectedId, onSelect }: Props) {
+export default function MapView({ stops, selectedId, onSelect, routes, userPoint, nearest }: Props) {
   const markers = useRef<Record<string, L.Marker>>({});
+
+  // Extra points to keep in view when the traveller's location / nearest hotel is known.
+  const extra = useMemo(() => {
+    const pts: [number, number][] = [];
+    if (userPoint) pts.push([userPoint.lat, userPoint.lng]);
+    if (nearest) pts.push([nearest.lat, nearest.lng]);
+    return pts;
+  }, [userPoint, nearest]);
+
+  const hotelIcon = useMemo(
+    () => L.divIcon({ className: "pin hotel", html: "<span>H</span>", iconSize: [30, 30], iconAnchor: [15, 15], popupAnchor: [0, -16] }),
+    []
+  );
 
   // Numbered pin (1 to 9 across the whole trip), coloured by day. Rebuilt only when the selection changes.
   const icons = useMemo(
@@ -62,7 +86,22 @@ export default function MapView({ stops, selectedId, onSelect }: Props) {
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
-      <Controller stops={stops} selectedId={selectedId} markers={markers} />
+      <Controller stops={stops} selectedId={selectedId} markers={markers} extra={extra} />
+
+      {/* Route lines, one colour per day. If a route could not be loaded, draw a dashed straight line instead. */}
+      {DAYS.map((day) => {
+        const r = routes[day];
+        const color = dayColors[day];
+        if (r?.status === "ok") {
+          return <Polyline key={day} positions={r.geometry} pathOptions={{ color, weight: 5, opacity: 0.85 }} />;
+        }
+        if (r?.status === "error") {
+          const pts = stopsOfDay(day).map((s) => [s.lat, s.lng] as [number, number]);
+          return <Polyline key={day} positions={pts} pathOptions={{ color, weight: 3, dashArray: "6 8" }} />;
+        }
+        return null;
+      })}
+
       {stops.map((s) => {
         const n = itinerary.findIndex((x) => x.id === s.id) + 1;
         return (
@@ -83,6 +122,17 @@ export default function MapView({ stops, selectedId, onSelect }: Props) {
           </Marker>
         );
       })}
+
+      {userPoint && (
+        <CircleMarker center={[userPoint.lat, userPoint.lng]} radius={9} pathOptions={{ color: "#fff", weight: 3, fillColor: "#2563eb", fillOpacity: 1 }}>
+          <Popup>You are here</Popup>
+        </CircleMarker>
+      )}
+      {nearest && (
+        <Marker position={[nearest.lat, nearest.lng]} icon={hotelIcon} title={`Nearest hotel: ${nearest.name}`} alt={`Nearest hotel: ${nearest.name}`}>
+          <Popup><strong>{nearest.name}</strong><br />{nearest.city}<br />Nearest hotel</Popup>
+        </Marker>
+      )}
     </MapContainer>
   );
 }
