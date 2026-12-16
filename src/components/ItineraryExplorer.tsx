@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import { DAYS, dayColors, itinerary, stopsOfDay } from "@/data/itinerary";
 import { formatDistance, formatDuration } from "@/lib/geo";
 import type { DayRoute } from "./MapView";
+import NearMe from "./NearMe";
+import type { Hotel } from "@/data/hotels";
+import type { LatLng } from "@/lib/geo";
 
 // The map library needs window/canvas and is heavy, so it loads lazily, in the browser only.
 const MapView = dynamic(() => import("./MapView"), {
@@ -14,6 +17,8 @@ const MapView = dynamic(() => import("./MapView"), {
 export default function ItineraryExplorer() {
   // One selected stop, shared by the list and the map (lifted state).
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [userPoint, setUserPoint] = useState<LatLng | null>(null);
+  const [nearest, setNearest] = useState<Hotel | null>(null);
   const [routes, setRoutes] = useState<Record<number, DayRoute>>({
     1: { status: "loading" }, 2: { status: "loading" }, 3: { status: "loading" },
   });
@@ -46,6 +51,7 @@ export default function ItineraryExplorer() {
   const tripSeconds = okRoutes.reduce((sum, r) => sum + r.durationS, 0);
 
   return (
+    <>
     <div className="explorer">
       <div>
         <h2 style={{ marginTop: 0 }}>Stops</h2>
@@ -94,8 +100,10 @@ export default function ItineraryExplorer() {
         })}
       </div>
       <div className="map-wrap" role="region" aria-label="Itinerary map">
-        <MapView stops={itinerary} selectedId={selectedId} onSelect={setSelectedId} routes={routes} userPoint={null} nearest={null} />
+        <MapView stops={itinerary} selectedId={selectedId} onSelect={setSelectedId} routes={routes} userPoint={userPoint} nearest={nearest} />
       </div>
     </div>
+    <NearMe onResult={(p, h) => { setUserPoint(p); setNearest(h); }} />
+    </>
   );
 }

@@ -26,3 +26,8 @@ ol.stops { list-style: none; padding: 0; margin: 0; }
 .pin.selected span { outline: 3px solid #0f172a; transform: scale(1.15); }
 .pin.hotel span { background: #0f172a; border-radius: 6px; }
 .leaflet-marker-icon:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+
+ul.places { list-style: none; padding: 0; margin: 8px 0; border: 1px solid #cbd5e1; border-radius: 8px; }
+.place-btn { width: 100%; text-align: left; background: #fff; color: #0f172a; border-radius: 0; border-bottom: 1px solid #e2e8f0; }
+ol.nearest { padding-left: 20px; }
+ol.nearest li { margin-bottom: 6px; }
